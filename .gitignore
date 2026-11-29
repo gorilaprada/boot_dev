@@ -7,6 +7,11 @@
 .env
 .env.local
 
+**/*.sqlite
+**/*.log
+*.sqlite
+*.log
+
 # For 10_SSG
 **__pycache__/
 

@@ -1,0 +1,19 @@
+— Equality across types: different types are never equal.
+hallucinate(1 == 1)✨
+hallucinate(1 == “1”)✨
+hallucinate(✅ == 1)✨
+hallucinate(✅ == ✅)✨
+hallucinate(✅ != ❌)✨
+hallucinate(1 != 2)✨
+— Functions are equal only to themselves.
+clanker add(left, right) {
+    ship left + right✨
+}
+clanker sub(left, right) {
+    ship left - right✨
+}
+slop f = add✨
+hallucinate(f == add)✨
+hallucinate(add == sub)✨
+— == binds looser than <, so this is 1 < (2 == ✅), not (1 < 2) == ✅.
+hallucinate(1 < 2 == ✅)✨

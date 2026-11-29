@@ -1,0 +1,118 @@
+import pytest
+
+from sloperator.errors import LexicalError
+from sloperator.lexer import Token, TokenType, tokenize
+
+
+def types(source: str) -> list[TokenType]:
+    return [token.type for token in tokenize(source)]
+
+
+def test_keywords_operators_and_emoji():
+    assert types("slop x = ✅ && !❌✨") == [
+        TokenType.SLOP,
+        TokenType.IDENTIFIER,
+        TokenType.EQUAL,
+        TokenType.TRUE,
+        TokenType.AND,
+        TokenType.BANG,
+        TokenType.FALSE,
+        TokenType.SPARKLES,
+        TokenType.EOF,
+    ]
+
+
+def test_two_character_operators_are_greedy():
+    assert types("== != <= >= ||") == [
+        TokenType.EQUAL_EQUAL,
+        TokenType.BANG_EQUAL,
+        TokenType.LESS_EQUAL,
+        TokenType.GREATER_EQUAL,
+        TokenType.OR,
+        TokenType.EOF,
+    ]
+
+
+def test_variation_selector_after_emoji_is_absorbed():
+    tokens = tokenize("✅️✨️")
+    assert [t.type for t in tokens] == [TokenType.TRUE, TokenType.SPARKLES, TokenType.EOF]
+    assert tokens[0].lexeme == "✅️"
+
+
+def test_number_literal_is_an_int():
+    assert tokenize("9001")[0] == Token(TokenType.NUMBER, "9001", 9001, 1)
+
+
+def test_identifier_may_contain_digits_after_the_first_character():
+    tokens = tokenize("score2 _x9 a1b2c3")
+    assert [t.type for t in tokens] == [
+        TokenType.IDENTIFIER,
+        TokenType.IDENTIFIER,
+        TokenType.IDENTIFIER,
+        TokenType.EOF,
+    ]
+    assert [t.lexeme for t in tokens[:3]] == ["score2", "_x9", "a1b2c3"]
+
+
+def test_identifier_cannot_start_with_a_digit():
+    tokens = tokenize("2x")
+    assert [t.type for t in tokens] == [TokenType.NUMBER, TokenType.IDENTIFIER, TokenType.EOF]
+    assert [t.lexeme for t in tokens[:2]] == ["2", "x"]
+
+
+def test_hallucinate_is_an_identifier_not_a_keyword():
+    assert tokenize("hallucinate")[0].type is TokenType.IDENTIFIER
+
+
+def test_loadbearing_is_a_keyword():
+    assert types("loadbearing x = 1✨") == [
+        TokenType.LOADBEARING,
+        TokenType.IDENTIFIER,
+        TokenType.EQUAL,
+        TokenType.NUMBER,
+        TokenType.SPARKLES,
+        TokenType.EOF,
+    ]
+
+
+def test_string_may_contain_em_dash_and_opening_quote():
+    assert tokenize("“x — “y”")[0].literal == "x — “y"
+
+
+def test_comment_newline_advances_line_number():
+    tokens = tokenize("— comment\nslop x = 1✨\n— another\nhallucinate(x)✨")
+    assert [t.line for t in tokens] == [2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4]
+    assert tokens[0].type is TokenType.SLOP
+    assert tokens[5].type is TokenType.IDENTIFIER
+    assert tokens[5].lexeme == "hallucinate"
+
+
+def test_comment_at_end_of_file_without_newline():
+    tokens = tokenize("slop x = 1✨\n— trailing")
+    assert [t.line for t in tokens] == [1, 1, 1, 1, 1, 2]
+    assert tokens[-1].type is TokenType.EOF
+
+
+@pytest.mark.parametrize(
+    ("source", "line", "message"),
+    [
+        ('"hi"', 1, "straight quotes are not supported, use “ and ” for strings"),
+        ("x;", 1, "semicolons are not supported, end statements with ✨"),
+        ("\n// nope", 2, "comments start with an em dash (—), not //"),
+        ("– nope", 1, "'–' is an en dash, comments start with an em dash (—)"),
+        ("x”", 1, "unexpected closing quote ” without an opening “"),
+        ("“abc", 1, "unterminated string"),
+        ("“abc\n”", 1, "unterminated string"),
+        ("“a\\q”", 1, "unknown escape sequence '\\q'"),
+        ("“a\\", 1, "unterminated string"),
+        ("a & b", 1, "unexpected character '&', did you mean '&&'?"),
+        ("a | b", 1, "unexpected character '|', did you mean '||'?"),
+        ("a @ b", 1, "unexpected character '@'"),
+    ],
+)
+def test_lexical_errors(source: str, line: int, message: str):
+    with pytest.raises(LexicalError) as info:
+        tokenize(source)
+    assert info.value.line == line
+    assert info.value.message == message
+    assert str(info.value) == f"SlopLang lexical error at line {line}: {message}"

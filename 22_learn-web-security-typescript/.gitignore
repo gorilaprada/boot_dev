@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
+data/*.log
+data/uploads/*
+data/bulk-tax-documents/
+.env
+.env.local
+.env.*.local
+.env.production
